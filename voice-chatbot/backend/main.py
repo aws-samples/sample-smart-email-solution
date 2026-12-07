@@ -199,13 +199,25 @@ def get_qclient(idc_id_token: str):
     amazon_q = session.client("qbusiness", REGION)
     return amazon_q
 
+# SECURITY NOTE: this sample is SINGLE-USER and LOCAL-ONLY. Credentials and the
+# Amazon Q Business client are held in process-wide globals, so every
+# connection shares one identity. Do not host it for multiple users.
+
+# Origins allowed to call this backend (CORS) and to open the WebSocket.
+# Override with a comma-separated ALLOWED_ORIGINS if the frontend runs elsewhere.
+ALLOWED_ORIGINS = [
+    o.strip()
+    for o in os.getenv('ALLOWED_ORIGINS', 'http://localhost:3000,http://127.0.0.1:3000').split(',')
+    if o.strip()
+]
+
 # Add CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # In production, replace with your frontend URL
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=ALLOWED_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
 )
 
 class ConnectionManager:
@@ -657,32 +669,35 @@ if REQUIRE_LOGIN:
             'code': auth_code
             ,'redirect_uri': REDIRECT_URI
         }
-        print("token_url=%s" % token_url)
-        print("token_data=%s" % token_data)
-        response = requests.post(token_url, data=token_data)
-        print(response)
-        print(response.text)
-        r=json.loads(response.text)   
-        id_token=r['id_token']
-        r=get_iam_oidc_token(id_token)
-        #print("r=%s" % r)
-        idToken=r['idToken']
-        get_qclient(idToken)
-        print("q client started")
+        # Never log token_data or the response body: they contain the auth code
+        # and the id/access/refresh tokens.
+        response = requests.post(token_url, data=token_data, timeout=10)
 
         if response.status_code != 200:
-            error_detail = response.text
-            logger.error(f"Token exchange failed: {error_detail}")
-            # HTML encode the error to prevent XSS
-            import html
-            safe_error = html.escape(error_detail)
-            return f"<error>{safe_error}</error>"
-        else:
-             return "<ok/>"
+            # Log only the status; the body may contain sensitive values.
+            logger.error(f"Token exchange failed with status {response.status_code}")
+            raise HTTPException(status_code=502, detail="Token exchange failed")
+
+        id_token = response.json().get('id_token')
+        if not id_token:
+            logger.error("Token exchange response did not contain an id_token")
+            raise HTTPException(status_code=502, detail="Token exchange failed")
+
+        r = get_iam_oidc_token(id_token)
+        get_qclient(r['idToken'])
+        logger.info("Q Business client started")
+        return "<ok/>"
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
     logger.info("New WebSocket connection request")
+    # Browsers do not apply CORS to WebSockets, so check Origin explicitly.
+    # This blocks other web pages from driving this backend (cross-site WebSocket hijacking).
+    origin = websocket.headers.get("origin")
+    if origin not in ALLOWED_ORIGINS:
+        logger.warning(f"Rejected WebSocket connection from origin: {origin!r}")
+        await websocket.close(code=1008)
+        return
     await manager.connect(websocket)
     
     # Send tool configurations
@@ -756,6 +771,14 @@ for r in app_routers:
 if __name__ == "__main__":
     import uvicorn
     logger.info("Starting FastAPI server")
-    HOST = os.getenv('HOST', '0.0.0.0')
+    HOST = os.getenv('HOST', '127.0.0.1')
     PORT = int(os.getenv('PORT', '8000'))
-    uvicorn.run(app, host=HOST, port=PORT, log_level="info") 
+    if HOST not in ('127.0.0.1', 'localhost', '::1') and \
+            os.getenv('ALLOW_NON_LOOPBACK', 'false').lower() != 'true':
+        raise SystemExit(
+            f"Refusing to bind to {HOST}: this sample is single-user and local-only. "
+            "It has no per-user authentication on /ws. Set ALLOW_NON_LOOPBACK=true "
+            "only if you understand that anyone who can reach the port can use the "
+            "signed-in user's Amazon Q Business access."
+        )
+    uvicorn.run(app, host=HOST, port=PORT, log_level="info")

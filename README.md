@@ -18,7 +18,7 @@ A connector that automatically syncs Exchange emails to Amazon Q Business for in
 - **Deployment Automation**: Complete deployment scripts with container-based builds
 
 ### [Voice Chatbot](./voice-chatbot/)
-A Nova Sonic-powered voice chatbot with Next.js frontend and FastAPI backend. Demonstrates:
+A Nova Sonic-powered voice chatbot with Next.js frontend and FastAPI backend. **Single-user, local-only demo: do not host it for multiple users** (see the [component README](./voice-chatbot/README.md)). Demonstrates:
 - **Real-time Voice Interactions**: Nova Sonic integration with barge-in support
 - **Modular Tool System**: Extensible architecture with category-based tool organization
 - **Dynamic UI Rendering**: Multiple component types (cards, images, videos, PDFs)

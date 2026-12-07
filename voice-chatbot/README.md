@@ -2,6 +2,15 @@
 
 This is a demo application showcasing Nova Sonic capabilities using a Next.js frontend with a FastAPI backend. The project demonstrates real-time audio features, and dynamic UI rendering in a dynamic interface.
 
+## ⚠️ Single-user, local-only demo
+
+This sample is designed for **one user running the backend on their own machine**. It is **not** intended to be hosted or shared between users.
+
+- The backend keeps one set of Amazon Q Business credentials and one Nova Sonic session in process-wide state. Everyone who connects shares the identity of the most recent login, and the `/ws` endpoint has no authentication of its own.
+- The backend binds to `127.0.0.1` by default and refuses to start on another address unless you set `ALLOW_NON_LOOPBACK=true`. Do not set it unless you have added your own per-user authentication and per-session credential handling.
+- CORS and WebSocket connections are limited to `http://localhost:3000` and `http://127.0.0.1:3000`. Set `ALLOWED_ORIGINS` (comma-separated) if your frontend runs elsewhere.
+- Do not deploy this sample to a shared host, container service, or public endpoint.
+
 ## 🚀 Demo Features
 
 - **Modular Tool System**: Demonstrates extensible tool architecture

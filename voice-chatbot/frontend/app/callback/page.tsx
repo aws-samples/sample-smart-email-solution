@@ -17,10 +17,8 @@ export default function Callback() {
     const handleCallback = async () => {
       try {
         const code = searchParams.get('code');
-        console.info('searchParams='+ searchParams)
         if (!code) throw new Error('No code parameter');
-        console.info('code='+ code)
-        const response = await fetch(`http://localhost:8000/callback?code=${code}`, {
+        const response = await fetch(`http://localhost:8000/callback?code=${encodeURIComponent(code)}`, {
           method: 'GET',
           headers: { 'Content-Type': 'application/json' }
         });
